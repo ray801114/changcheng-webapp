@@ -83,6 +83,22 @@ table.impl-tbl tr:last-child td{border:none}
       </div>
       <input type="file" id="fileInput" accept=".stl">
 
+      <!-- 上下顎選擇 -->
+      <div id="jawSelect" style="margin-top:12px;background:#0f1e3a;border-radius:8px;padding:10px 14px;border:1px solid #2a4a7f">
+        <div style="font-size:.78rem;color:#8899bb;margin-bottom:8px;font-weight:600">📍 顎別選擇</div>
+        <div style="display:flex;gap:8px">
+          <label style="flex:1;display:flex;align-items:center;gap:6px;cursor:pointer;background:#1a2f50;border-radius:6px;padding:7px 10px;border:1px solid #2a4a7f;font-size:.82rem;transition:all .15s" id="lblUpper">
+            <input type="radio" name="jawType" value="upper" style="accent-color:#66aacc"> 上顎
+          </label>
+          <label style="flex:1;display:flex;align-items:center;gap:6px;cursor:pointer;background:#1a2f50;border-radius:6px;padding:7px 10px;border:1px solid #2a4a7f;font-size:.82rem;transition:all .15s" id="lblLower">
+            <input type="radio" name="jawType" value="lower" style="accent-color:#cc88ff"> 下顎
+          </label>
+          <label style="flex:1;display:flex;align-items:center;gap:6px;cursor:pointer;background:#1a2f50;border-radius:6px;padding:7px 10px;border:1px solid #2a4a7f;font-size:.82rem;transition:all .15s" id="lblAuto">
+            <input type="radio" name="jawType" value="auto" checked style="accent-color:#e2b96f"> 自動
+          </label>
+        </div>
+      </div>
+
       <button class="btn-analyze" id="btnAnalyze" disabled>📌 開始分析</button>
 
       <div class="spinner" id="spinner">
@@ -584,7 +600,8 @@ btnAnalyze.addEventListener('click', async ()=>{
       spinnerMsg.textContent = '分析運算中，約需 20–60 秒…';
     }
 
-    const fd=new FormData(); fd.append('stl', uploadFile);
+    const jawType = document.querySelector('input[name="jawType"]:checked')?.value || 'auto';
+    const fd=new FormData(); fd.append('stl', uploadFile); fd.append('jaw_type', jawType);
     const res=await fetch('/analyze',{method:'POST',body:fd});
     const data=await res.json();
     if(!data.success){ showError(data.error||'分析失敗'); return; }
