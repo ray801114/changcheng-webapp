@@ -455,8 +455,8 @@ function renderResult(d){
   });
 
   // 下載按鈕
-  if(d.full_stl){
-    const ab=b64ToArrayBuffer(d.full_stl);
+  if(d.abutment_stl){
+    const ab=b64ToArrayBuffer(d.abutment_stl);
     const blob=new Blob([ab],{type:'model/stl'});
     const url=URL.createObjectURL(blob);
     const dl=document.getElementById('btnDl');
