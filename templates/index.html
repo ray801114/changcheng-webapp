@@ -141,7 +141,7 @@ table.impl-tbl tr:last-child td{border:none}
 // 客戶端智慧 STL 壓縮（僅壓縮顎骨，保留植體原始精度）
 // ══════════════════════════════════════════════════════
 const PREPROCESS_THRESHOLD = 8 * 1024 * 1024; // 8 MB 以上才預處理
-const JAW_TARGET_FACES = 3000;                 // 每個顎骨 component 目標面數
+const JAW_TARGET_FACES = 15000;                 // 每個顎骨 component 目標面數
 
 function parseBinarySTLWelded(buffer) {
   const view = new DataView(buffer);
@@ -429,7 +429,7 @@ window.addEventListener('mousemove', e=>{
   const dx=e.clientX-lastX, dy=e.clientY-lastY;
   if(isOrbiting){
     spherical.theta -= dx*0.008;
-    spherical.phi   = Math.max(0.05, Math.min(Math.PI-0.05, spherical.phi + dy*0.008));
+    spherical.phi   = Math.max(0.05, Math.min(Math.PI-0.05, spherical.phi - dy*0.008));
   } else {
     const right=new THREE.Vector3(); camera.getWorldDirection(right);
     const up2=camera.up.clone();
@@ -458,7 +458,7 @@ canvas.addEventListener('touchmove', e=>{
     const t=tArr[0], prev=touches[t.identifier]||{x:t.clientX,y:t.clientY};
     const dx=t.clientX-prev.x, dy=t.clientY-prev.y;
     spherical.theta -= dx*0.008;
-    spherical.phi   = Math.max(0.05,Math.min(Math.PI-0.05, spherical.phi+dy*0.008));
+    spherical.phi   = Math.max(0.05,Math.min(Math.PI-0.05, spherical.phi-dy*0.008));
     updateCamera();
   }
   tArr.forEach(t=>touches[t.identifier]={x:t.clientX,y:t.clientY});
