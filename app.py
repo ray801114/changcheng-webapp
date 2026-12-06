@@ -125,6 +125,22 @@ def analyze():
 
         raw_bytes = request.files['stl'].read()
         mesh = trimesh.load(io.BytesIO(raw_bytes), force='mesh', file_type='stl')
+
+        # ── 大檔案預降採樣：超過 15 萬面先整體壓縮，避免 OOM ──
+        PRE_DECIMATE_LIMIT = 150_000
+        if len(mesh.faces) > PRE_DECIMATE_LIMIT:
+            try:
+                import fast_simplification as _fs
+                _r = max(0.1, min(0.98, 1.0 - PRE_DECIMATE_LIMIT / len(mesh.faces)))
+                _pts, _fcs = _fs.simplify(
+                    mesh.vertices.astype(np.float32),
+                    mesh.faces.astype(np.int32),
+                    target_reduction=float(_r)
+                )
+                mesh = trimesh.Trimesh(vertices=_pts, faces=_fcs)
+            except Exception:
+                pass   # 壓縮失敗就繼續用原始 mesh
+
         comps = mesh.split(only_watertight=False)
 
         idx_ref = None
@@ -205,11 +221,6 @@ def analyze():
         jaw_meshes  = [g['mesh'] for g in jaw_comps]
         impl_meshes = [g['mesh'] for g in ordered]
 
-        # 完整下載用 STL（顎骨壓縮後合一）
-        jaw_simple  = [simplify_mesh(m, 8000) for m in jaw_meshes]
-        all_meshes  = jaw_simple + impl_meshes + abut_meshes
-        full_stl_b64 = meshes_to_b64(all_meshes)
-
         details = [
             {
                 'implant_no': i + 1,
@@ -226,12 +237,10 @@ def analyze():
             'max_pairwise': round(max_pw, 2),
             'triggered':   method == 'enumeration',
             'details':     details,
-            # 分色用（三份，顎骨壓縮至 8000 面以內）
-            'jaw_stl':     meshes_to_b64(jaw_meshes, simplify_faces=8000),
+            # 分色用（三份，顎骨壓縮至 3000 面減少傳輸量）
+            'jaw_stl':     meshes_to_b64(jaw_meshes, simplify_faces=3000),
             'implant_stl': meshes_to_b64(impl_meshes),
             'abutment_stl':meshes_to_b64(abut_meshes),
-            # 完整 STL 供下載（顎骨壓縮，植體/支台齒全精度）
-            'full_stl':    full_stl_b64,
         })
 
     except Exception as e:
