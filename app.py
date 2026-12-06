@@ -80,13 +80,13 @@ def create_abutment(impl_center, impl_ax, impl_h, abut_ax, is_upper,
     impl_n = impl_ax / np.linalg.norm(impl_ax)
     abut_n = abut_ax / np.linalg.norm(abut_ax)
 
-    # 植體平台（冠方端）位置
+    # 植體平台（冠方端）位置，確保方向朝向口腔
     if is_upper:
         platform = impl_center - (impl_h / 2) * impl_n   # 上顎：冠方在下
-        direction = -abut_n                                # 向下延伸
+        direction = -abut_n if abut_n[2] >= 0 else abut_n # 確保 z < 0（向下）
     else:
         platform = impl_center + (impl_h / 2) * impl_n   # 下顎：冠方在上
-        direction = abut_n                                 # 向上延伸
+        direction = abut_n if abut_n[2] >= 0 else -abut_n # 確保 z > 0（向上）
 
     cyl_center = platform + (length / 2) * direction
     cyl = trimesh.creation.cylinder(radius=radius, height=length, sections=36)
