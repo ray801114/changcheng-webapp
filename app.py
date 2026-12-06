@@ -1,0 +1,243 @@
+"""
+長城角度 Web App — Gamma 版
+輸入：STL（上下顎骨 + 植體 + INDEX）
+輸出：JSON + 3 份 STL（顎骨 / 植體 / 演算法支台齒）
+"""
+import os, io, base64, traceback
+import numpy as np, trimesh
+from flask import Flask, request, jsonify, render_template
+import gamma_algorithm as ga
+from gamma_algorithm import (select_abutment_angles, pairwise_max_angle,
+                              compute_abutment_axis)
+
+# ── Render 友好的速度設定（比預設快 ~4×，精度略降）──
+ga.OPTIM_TRIALS_GREEDY = 15
+ga.OPTIM_TRIALS_ENUM   =  5
+ga.TOP_K_COMBOS        = 20
+
+app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 60 * 1024 * 1024   # 60 MB
+
+# ────────────────────────────────────────────────
+# 幾何工具
+# ────────────────────────────────────────────────
+
+def get_geom(comp):
+    v = comp.vertices
+    c = v.mean(0)
+    ax = np.linalg.eigh(np.cov((v - c).T))[1][:, -1]
+    proj = (v - c) @ ax
+    h = proj.max() - proj.min()
+    r = np.linalg.norm(v - c - np.outer(proj, ax), axis=1)
+    return {
+        'center': c, 'axis': ax,
+        'h': float(h), 'd': float(2 * r.mean()),
+        'cv': float(r.std() / (r.mean() + 1e-9)),
+        'mesh': comp
+    }
+
+
+def simplify_mesh(mesh, target_faces=8000):
+    """Decimate high-poly mesh for lightweight web transfer."""
+    n = len(mesh.faces)
+    if n <= target_faces:
+        return mesh
+    try:
+        import fast_simplification
+        reduction = max(0.1, min(0.99, 1.0 - target_faces / n))
+        pts   = mesh.vertices.astype(np.float32)
+        faces = mesh.faces.astype(np.int32)
+        pts_out, faces_out = fast_simplification.simplify(pts, faces,
+                                                          target_reduction=reduction)
+        return trimesh.Trimesh(vertices=pts_out, faces=faces_out)
+    except Exception:
+        # fallback: uniform face subsampling
+        step = max(1, n // target_faces)
+        new_faces = mesh.faces[::step]
+        unique = np.unique(new_faces)
+        vm = {int(v): i for i, v in enumerate(unique)}
+        new_verts = mesh.vertices[unique]
+        new_faces_r = np.array([[vm[int(v)] for v in f] for f in new_faces])
+        return trimesh.Trimesh(vertices=new_verts, faces=new_faces_r)
+
+
+def meshes_to_b64(meshes, simplify_faces=None):
+    if not meshes:
+        return None
+    processed = [simplify_mesh(m, simplify_faces) if simplify_faces else m
+                 for m in meshes]
+    combined = trimesh.util.concatenate(processed)
+    buf = io.BytesIO()
+    combined.export(buf, file_type='stl')
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def create_abutment(impl_center, impl_ax, impl_h, abut_ax, is_upper,
+                    radius=1.5, length=50):
+    """
+    支台齒圓柱體：從植體平台端延伸，方向 = abut_ax（上顎反向）。
+    """
+    impl_n = impl_ax / np.linalg.norm(impl_ax)
+    abut_n = abut_ax / np.linalg.norm(abut_ax)
+
+    # 植體平台（冠方端）位置
+    if is_upper:
+        platform = impl_center - (impl_h / 2) * impl_n   # 上顎：冠方在下
+        direction = -abut_n                                # 向下延伸
+    else:
+        platform = impl_center + (impl_h / 2) * impl_n   # 下顎：冠方在上
+        direction = abut_n                                 # 向上延伸
+
+    cyl_center = platform + (length / 2) * direction
+    cyl = trimesh.creation.cylinder(radius=radius, height=length, sections=36)
+
+    # 旋轉 Z 軸對齊 direction
+    z = np.array([0., 0., 1.])
+    d = direction / np.linalg.norm(direction)
+    if np.allclose(d, z):
+        rot = np.eye(4)
+    elif np.allclose(d, -z):
+        rot = trimesh.transformations.rotation_matrix(np.pi, [1., 0., 0.])
+    else:
+        ax2 = np.cross(z, d); ax2 /= np.linalg.norm(ax2)
+        ang = np.arccos(np.clip(np.dot(z, d), -1., 1.))
+        rot = trimesh.transformations.rotation_matrix(ang, ax2)
+
+    T = trimesh.transformations.translation_matrix(cyl_center)
+    cyl.apply_transform(T @ rot)
+    return cyl
+
+
+# ────────────────────────────────────────────────
+# 路由
+# ────────────────────────────────────────────────
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+
+@app.route('/analyze', methods=['POST'])
+def analyze():
+    try:
+        if 'stl' not in request.files:
+            return jsonify({'error': '請上傳 STL 檔案'}), 400
+
+        raw_bytes = request.files['stl'].read()
+        mesh = trimesh.load(io.BytesIO(raw_bytes), force='mesh', file_type='stl')
+        comps = mesh.split(only_watertight=False)
+
+        idx_ref = None
+        implants = []
+        jaw_comps = []
+
+        for c in comps:
+            if len(c.vertices) < 10:
+                continue
+            g = get_geom(c)
+            h, d, cv = g['h'], g['d'], g['cv']
+            if cv > 0.15:
+                jaw_comps.append(g)
+            elif 32 < h < 42 and 4 < d < 7:
+                idx_ref = g
+            elif 15 < h < 32 and 3 < d < 5.5:
+                implants.append(g)
+
+        if not idx_ref:
+            return jsonify({'error': '找不到 INDEX 圓柱體（h=32–42 mm, d=4–7 mm）'}), 400
+        if not implants:
+            return jsonify({'error': '找不到植體（h=15–32 mm, d=3–5.5 mm）'}), 400
+
+        # 依牙弓方向（XY 最近鄰）排序
+        cs = [g['center'] for g in implants]
+        start = min(range(len(cs)), key=lambda i: cs[i][0])
+        order = [start]
+        rem = set(range(len(implants))) - {start}
+        while rem:
+            last = order[-1]
+            nxt = min(rem, key=lambda i: np.linalg.norm(cs[i][:2] - cs[last][:2]))
+            order.append(nxt)
+            rem.remove(nxt)
+        ordered = [implants[i] for i in order]
+
+        # INDEX 軸（normalized 朝上）
+        ix = idx_ref['axis'].copy()
+        ix = ix if ix[2] > 0 else -ix
+
+        impl_axes   = []
+        raw_angles  = []
+        is_upper_list = []
+
+        for ig in ordered:
+            ax = ig['axis'].copy()
+            ax = ax if ax[2] > 0 else -ax
+            raw = float(np.degrees(np.arccos(np.clip(abs(np.dot(ax, ix)), 0., 1.))))
+
+            # 判斷上下顎：最近顎骨中心在植體上方 → 上顎
+            if jaw_comps:
+                dists = [np.linalg.norm(j['center'] - ig['center']) for j in jaw_comps]
+                nj = jaw_comps[np.argmin(dists)]
+                is_upper = bool(nj['center'][2] > ig['center'][2])
+            else:
+                is_upper = True
+
+            impl_axes.append(ax)
+            raw_angles.append(raw)
+            is_upper_list.append(is_upper)
+
+        # ── 保零窮舉法 ──
+        result = select_abutment_angles(impl_axes, ix, raw_angles)
+        angles      = result['angles']
+        max_pw      = float(result['max_pairwise'])
+        method      = result['method']
+        abut_axes   = result['abut_axes']
+
+        # ── 生成支台齒 STL ──
+        abut_meshes = []
+        for i, ig in enumerate(ordered):
+            m = create_abutment(
+                ig['center'], impl_axes[i], ig['h'],
+                abut_axes[i], is_upper_list[i]
+            )
+            abut_meshes.append(m)
+
+        # ── 組合輸出 STL（顎骨+植體+支台齒）──
+        jaw_meshes  = [g['mesh'] for g in jaw_comps]
+        impl_meshes = [g['mesh'] for g in ordered]
+
+        # 完整下載用 STL（顎骨壓縮後合一）
+        jaw_simple  = [simplify_mesh(m, 8000) for m in jaw_meshes]
+        all_meshes  = jaw_simple + impl_meshes + abut_meshes
+        full_stl_b64 = meshes_to_b64(all_meshes)
+
+        details = [
+            {
+                'implant_no': i + 1,
+                'raw': round(raw_angles[i], 1),
+                'angle': angles[i],
+                'is_upper': is_upper_list[i],
+            }
+            for i in range(len(ordered))
+        ]
+
+        return jsonify({
+            'success':     True,
+            'n_implants':  len(ordered),
+            'max_pairwise': round(max_pw, 2),
+            'triggered':   method == 'enumeration',
+            'details':     details,
+            # 分色用（三份，顎骨壓縮至 8000 面以內）
+            'jaw_stl':     meshes_to_b64(jaw_meshes, simplify_faces=8000),
+            'implant_stl': meshes_to_b64(impl_meshes),
+            'abutment_stl':meshes_to_b64(abut_meshes),
+            # 完整 STL 供下載（顎骨壓縮，植體/支台齒全精度）
+            'full_stl':    full_stl_b64,
+        })
+
+    except Exception as e:
+        return jsonify({'error': str(e), 'trace': traceback.format_exc()}), 500
+
+
+if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port, debug=False)
