@@ -1,7 +1,7 @@
 """
-é·åè§åº¦ Web App â Gamma ç
-è¼¸å¥ï¼STLï¼ä¸ä¸é¡éª¨ + æ¤é« + INDEXï¼
-è¼¸åºï¼JSON + 3 ä»½ STLï¼é¡éª¨ / æ¤é« / æ¼ç®æ³æ¯å°é½ï¼
+長城角度 Web App — Gamma 版
+輸入：STL（上下顎骨 + 植體 + INDEX）
+輸出：JSON + 3 份 STL（顎骨 / 植體 / 演算法支台齒）
 """
 import os, io, base64, traceback
 import numpy as np, trimesh
@@ -10,7 +10,7 @@ import gamma_algorithm as ga
 from gamma_algorithm import (select_abutment_angles, pairwise_max_angle,
                               compute_abutment_axis)
 
-# ââ Render åå¥½çéåº¦è¨­å®ï¼æ¯é è¨­å¿« ~4Ãï¼ç²¾åº¦ç¥éï¼ââ
+# ── Render 友好的速度設定（比預設快 ~4×，精度略降）──
 ga.OPTIM_TRIALS_GREEDY = 15
 ga.OPTIM_TRIALS_ENUM   =  5
 ga.TOP_K_COMBOS        = 20
@@ -18,9 +18,9 @@ ga.TOP_K_COMBOS        = 20
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 60 * 1024 * 1024   # 60 MB
 
-# ââââââââââââââââââââââââââââââââââââââââââââââââ
-# å¹¾ä½å·¥å·
-# ââââââââââââââââââââââââââââââââââââââââââââââââ
+# ────────────────────────────────────────────────
+# 幾何工具
+# ────────────────────────────────────────────────
 
 def get_geom(comp):
     v = comp.vertices
@@ -75,23 +75,23 @@ def meshes_to_b64(meshes, simplify_faces=None):
 def create_abutment(impl_center, impl_ax, impl_h, abut_ax, is_upper,
                     radius=1.5, length=50):
     """
-    æ¯å°é½åæ±é«ï¼å¾æ¤é«å¹³å°ç«¯å»¶ä¼¸ï¼æ¹å = abut_axï¼ä¸é¡ååï¼ã
+    支台齒圓柱體：從植體平台端延伸，方向 = abut_ax（上顎反向）。
     """
     impl_n = impl_ax / np.linalg.norm(impl_ax)
     abut_n = abut_ax / np.linalg.norm(abut_ax)
 
-    # æ¤é«å¹³å°ï¼å æ¹ç«¯ï¼ä½ç½®ï¼ç¢ºä¿æ¹åæåå£è
+    # 植體平台（冠方端）位置，確保方向朝向口腔
     if is_upper:
-        platform = impl_center - (impl_h / 2) * impl_n   # ä¸é¡ï¼å æ¹å¨ä¸
-        direction = -abut_n if abut_n[2] >= 0 else abut_n # ç¢ºä¿ z < 0ï¼åä¸ï¼
+        platform = impl_center - (impl_h / 2) * impl_n   # 上顎：冠方在下
+        direction = -abut_n if abut_n[2] >= 0 else abut_n # 確保 z < 0（向下）
     else:
-        platform = impl_center + (impl_h / 2) * impl_n   # ä¸é¡ï¼å æ¹å¨ä¸
-        direction = abut_n if abut_n[2] >= 0 else -abut_n # ç¢ºä¿ z > 0ï¼åä¸ï¼
+        platform = impl_center + (impl_h / 2) * impl_n   # 下顎：冠方在上
+        direction = abut_n if abut_n[2] >= 0 else -abut_n # 確保 z > 0（向上）
 
     cyl_center = platform + (length / 2) * direction
     cyl = trimesh.creation.cylinder(radius=radius, height=length, sections=36)
 
-    # æè½ Z è»¸å°é½ direction
+    # 旋轉 Z 軸對齊 direction
     z = np.array([0., 0., 1.])
     d = direction / np.linalg.norm(direction)
     if np.allclose(d, z):
@@ -108,9 +108,9 @@ def create_abutment(impl_center, impl_ax, impl_h, abut_ax, is_upper,
     return cyl
 
 
-# ââââââââââââââââââââââââââââââââââââââââââââââââ
-# è·¯ç±
-# ââââââââââââââââââââââââââââââââââââââââââââââââ
+# ────────────────────────────────────────────────
+# 路由
+# ────────────────────────────────────────────────
 
 @app.route('/')
 def index():
@@ -121,13 +121,13 @@ def index():
 def analyze():
     try:
         if 'stl' not in request.files:
-            return jsonify({'error': 'è«ä¸å³ STL æªæ¡'}), 400
+            return jsonify({'error': '請上傳 STL 檔案'}), 400
 
         raw_bytes = request.files['stl'].read()
         jaw_type = request.form.get('jaw_type', 'auto')  # 'upper' / 'lower' / 'auto'
         mesh = trimesh.load(io.BytesIO(raw_bytes), force='mesh', file_type='stl')
 
-        # ââ å¤§æªæ¡é éæ¡æ¨£ï¼è¶é 15 è¬é¢åæ´é«å£ç¸®ï¼é¿å OOM ââ
+        # ── 大檔案預降採樣：超過 15 萬面先整體壓縮，避免 OOM ──
         PRE_DECIMATE_LIMIT = 150_000
         if len(mesh.faces) > PRE_DECIMATE_LIMIT:
             try:
@@ -140,7 +140,7 @@ def analyze():
                 )
                 mesh = trimesh.Trimesh(vertices=_pts, faces=_fcs)
             except Exception:
-                pass   # å£ç¸®å¤±æå°±ç¹¼çºç¨åå§ mesh
+                pass   # 壓縮失敗就繼續用原始 mesh
 
         comps = mesh.split(only_watertight=False)
 
@@ -149,7 +149,7 @@ def analyze():
         jaw_comps = []
 
         for c in comps:
-            if len(c.vertices) < 4:   # åªè·³éå®å¨éåçï¼< 1 åä¸è§å½¢ï¼
+            if len(c.vertices) < 4:   # 只跳過完全退化的（< 1 個三角形）
                 continue
             g = get_geom(c)
             h, d, cv = g['h'], g['d'], g['cv']
@@ -160,14 +160,14 @@ def analyze():
             elif 15 < h < 32 and 3 < d < 5.5:
                 implants.append(g)
             else:
-                jaw_comps.append(g)   # ä¸ç¬¦åæ¤é«/INDEX â æ­¸å¥é¡éª¨
+                jaw_comps.append(g)   # 不符合植體/INDEX → 歸入顎骨
 
         if not idx_ref:
-            return jsonify({'error': 'æ¾ä¸å° INDEX åæ±é«ï¼h=32â42 mm, d=4â7 mmï¼'}), 400
+            return jsonify({'error': '找不到 INDEX 圓柱體（h=32–42 mm, d=4–7 mm）'}), 400
         if not implants:
-            return jsonify({'error': 'æ¾ä¸å°æ¤é«ï¼h=15â32 mm, d=3â5.5 mmï¼'}), 400
+            return jsonify({'error': '找不到植體（h=15–32 mm, d=3–5.5 mm）'}), 400
 
-        # ä¾çå¼æ¹åï¼XY æè¿é°ï¼æåº
+        # 依牙弓方向（XY 最近鄰）排序
         cs = [g['center'] for g in implants]
         start = min(range(len(cs)), key=lambda i: cs[i][0])
         order = [start]
@@ -179,7 +179,7 @@ def analyze():
             rem.remove(nxt)
         ordered = [implants[i] for i in order]
 
-        # INDEX è»¸ï¼normalized æä¸ï¼
+        # INDEX 軸（normalized 朝上）
         ix = idx_ref['axis'].copy()
         ix = ix if ix[2] > 0 else -ix
 
@@ -187,18 +187,18 @@ def analyze():
         raw_angles  = []
         is_upper_list = []
 
-        # å¤æ·ä¸ä¸é¡
+        # 判斷上下顎
         if jaw_type == 'upper':
             jaw_type_resolved = {i: True for i in range(len(ordered))}
         elif jaw_type == 'lower':
             jaw_type_resolved = {i: False for i in range(len(ordered))}
         else:
-            # èªååµæ¸¬ï¼ä»¥æææ¤é«ä¸­å¿ Z å¼ä¸­ä½æ¸çºåç
+            # 自動偵測：以所有植體中心 Z 值中位數為分界
             all_z = [g['center'][2] for g in ordered]
             z_mid = float(np.median(all_z))
             jaw_type_resolved = {i: bool(ordered[i]['center'][2] > z_mid)
                                   for i in range(len(ordered))}
-            # è¥å¨é¨å¨ä¸­ä½æ¸åå´ï¼å®é¡ï¼ï¼åç¨é¡éª¨è·é¢è¼å©
+            # 若全部在中位數同側（單顎），再用顎骨距離輔助
             if len(set(jaw_type_resolved.values())) == 1 and jaw_comps:
                 for i, ig in enumerate(ordered):
                     dists = [np.linalg.norm(j['center'] - ig['center']) for j in jaw_comps]
@@ -215,14 +215,14 @@ def analyze():
             raw_angles.append(raw)
             is_upper_list.append(is_upper)
 
-        # ââ ä¿é¶çª®èæ³ ââ
+        # ── 保零窮舉法 ──
         result = select_abutment_angles(impl_axes, ix, raw_angles)
         angles      = result['angles']
         max_pw      = float(result['max_pairwise'])
         method      = result['method']
         abut_axes   = result['abut_axes']
 
-        # ââ çææ¯å°é½ STL ââ
+        # ── 生成支台齒 STL ──
         abut_meshes = []
         for i, ig in enumerate(ordered):
             m = create_abutment(
@@ -231,21 +231,9 @@ def analyze():
             )
             abut_meshes.append(m)
 
-        # ââ çµåè¼¸åº STLï¼é¡éª¨+æ¤é«+æ¯å°é½ï¼ââ
+        # ── 組合輸出 STL（顎骨+植體+支台齒）──
         jaw_meshes  = [g['mesh'] for g in jaw_comps]
         impl_meshes = [g['mesh'] for g in ordered]
-
-        # çµåä¸¦ç²¾ç°¡é¡éª¨ STLï¼ä¸å« INDEXï¼åç«¯ç¨ä¾æ¿æåå§ inputMeshï¼
-        jaw_b64 = None
-        if jaw_meshes:
-            try:
-                combined_jaw = trimesh.util.concatenate(jaw_meshes)
-                final_jaw = simplify_mesh(combined_jaw, target_faces=15000)
-                buf_j = io.BytesIO()
-                final_jaw.export(buf_j, file_type='stl')
-                jaw_b64 = base64.b64encode(buf_j.getvalue()).decode()
-            except Exception:
-                pass   # é¡éª¨ STL çæå¤±æå°±ç¥éï¼åç«¯æé±è inputMesh
 
         details = [
             {
@@ -263,7 +251,7 @@ def analyze():
             'max_pairwise': round(max_pw, 2),
             'triggered':   method == 'enumeration',
             'details':     details,
-            'jaw_stl':     jaw_b64,          # é¡éª¨ï¼å·²æé¤ INDEXï¼
+            # 前端用原始上傳 mesh 顯示顎骨（已在瀏覽器端），不需傳輸 jaw_stl
             'implant_stl': meshes_to_b64(impl_meshes),
             'abutment_stl':meshes_to_b64(abut_meshes),
         })
