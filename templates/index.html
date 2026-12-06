@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Segoe UI',system-ui,sans-serif;background:#1a1a2e;color:#e0e0e0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-header{background:linear-gradient(135deg deg,#16213e,#0f3460);padding:12px 24px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #2a4a7f;flex-shrink:0}
+header{background:linear-gradient(135deg,#16213e,#0f3460);padding:12px 24px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #2a4a7f;flex-shrink:0}
 header h1{font-size:1.3rem;font-weight:700;color:#e2b96f;letter-spacing:.5px}
 header span{font-size:.8rem;color:#8899bb}
 .main{display:flex;flex:1;overflow:hidden}
@@ -324,38 +324,32 @@ async function preprocessSTL(buffer) {
 // ══════════════════════════════════════════════════════
 // Three.js 場景初始化
 // ══════════════════════════════════════════════════════
-THREE.STLLoader = function(manager) { THREE.Loader.call(this, manager); };
-THREE.STLLoader.prototype = Object.assign(Object.create(THREE.Loader.prototype), {
-  constructor: THREE.STLLoader,
-  load: function(url, onLoad, onProgress, onError) {
-    const loader = new THREE.FileLoader(this.manager);
-    loader.setResponseType('arraybuffer');
-    loader.load(url, function(text) { onLoad(this.parse(text)); }.bind(this), onProgress, onError);
-  },
-  parse: function(data) {
+THREE.STLLoader = class {
+  constructor(manager) { this.manager = manager; }
+  parse(data) {
     const bin = this.ensureBinary(data);
     return this.isBinary(bin) ? this.parseBinary(bin) : this.parseASCII(this.ensureString(data));
-  },
-  isBinary: function(data) {
+  }
+  isBinary(data) {
     const expect = data.byteLength >= 84 ? (new DataView(data)).getUint32(80, true) * 50 + 84 : 0;
     if (expect === data.byteLength) return true;
     const header = new Uint8Array(data, 0, Math.min(256, data.byteLength));
     for (let i = 0; i < header.length; i++) { if (header[i] > 127) return true; }
     return false;
-  },
-  ensureBinary: function(buf) {
+  }
+  ensureBinary(buf) {
     if (typeof buf === 'string') {
       const ab = new ArrayBuffer(buf.length); const ia = new Uint8Array(ab);
       for (let i = 0; i < buf.length; i++) ia[i] = buf.charCodeAt(i) & 0xff;
       return ab;
     }
     return buf.buffer !== undefined ? buf.buffer : buf;
-  },
-  ensureString: function(buf) {
+  }
+  ensureString(buf) {
     if (typeof buf !== 'string') return new TextDecoder().decode(new Uint8Array(buf));
     return buf;
-  },
-  parseBinary: function(data) {
+  }
+  parseBinary(data) {
     const reader = new DataView(data);
     const faces = reader.getUint32(80, true);
     const geo = new THREE.BufferGeometry();
@@ -376,8 +370,8 @@ THREE.STLLoader.prototype = Object.assign(Object.create(THREE.Loader.prototype),
     geo.setAttribute('position', new THREE.BufferAttribute(verts,3));
     geo.setAttribute('normal',   new THREE.BufferAttribute(norms,3));
     return geo;
-  },
-  parseASCII: function(data) {
+  }
+  parseASCII(data) {
     const geo = new THREE.BufferGeometry(); const verts=[],norms=[];
     const patt=/facet([\s\S]*?)endfacet/g; let m;
     while((m=patt.exec(data))!==null){
@@ -392,7 +386,7 @@ THREE.STLLoader.prototype = Object.assign(Object.create(THREE.Loader.prototype),
     geo.setAttribute('normal',  new THREE.BufferAttribute(new Float32Array(norms),3));
     return geo;
   }
-});
+};
 
 const canvas = document.getElementById('canvas3d');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
