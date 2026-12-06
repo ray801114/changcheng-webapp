@@ -148,7 +148,7 @@ def analyze():
         jaw_comps = []
 
         for c in comps:
-            if len(c.vertices) < 10:
+            if len(c.vertices) < 4:   # 只跳過完全退化的（< 1 個三角形）
                 continue
             g = get_geom(c)
             h, d, cv = g['h'], g['d'], g['cv']
@@ -158,6 +158,8 @@ def analyze():
                 idx_ref = g
             elif 15 < h < 32 and 3 < d < 5.5:
                 implants.append(g)
+            else:
+                jaw_comps.append(g)   # 不符合植體/INDEX → 歸入顎骨
 
         if not idx_ref:
             return jsonify({'error': '找不到 INDEX 圓柱體（h=32–42 mm, d=4–7 mm）'}), 400
