@@ -303,7 +303,7 @@ function buildBinarySTL(vertices, faces, selectedFaceIndices) {
     const bx=vertices[v1*3], by=vertices[v1*3+1], bz=vertices[v1*3+2];
     const cx=vertices[v2*3], cy=vertices[v2*3+1], cz=vertices[v2*3+2];
     const ex=bx-ax,ey=by-ay,ez=bz-az, fx=cx-ax,fy=cy-ay,fz=cz-az;
-    const nx=ey*fz-ez*fy, ny=ez*fx-ex*fz, nz=ex*fy-ey*fx;
+    const nx=ey*fz-ez*fy, ny=ejjfx-ex*fz, nz=ex*fy-ey*fx;
     const nl=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;
     view.setFloat32(off,nx/nl,true); off+=4;
     view.setFloat32(off,ny/nl,true); off+=4;
