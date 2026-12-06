@@ -531,17 +531,11 @@ function showInput(ab){
   document.getElementById('legend').style.display='none';
 }
 
-function showOutput(jawB64, implB64, abutB64){
-  // 移除原始 inputMesh（含 INDEX），改用伺服器回傳的純顎骨 STL
-  if(inputMesh){ scene.remove(inputMesh); inputMesh.geometry.dispose(); inputMesh=null; }
+function showOutput(implB64, abutB64){
+  // 保留原始顎骨 mesh（上傳時已載入），只疊加植體+支台齒
+  if(inputMesh){ inputMesh.material = MAT_JAW; }
   if(outputGroup){ scene.remove(outputGroup); outputGroup=null; }
   outputGroup = new THREE.Group();
-  // 顎骨（無 INDEX）
-  if(jawB64){
-    const geo=loadSTLGeo(b64ToArrayBuffer(jawB64));
-    geo.computeVertexNormals();
-    outputGroup.add(new THREE.Mesh(geo,MAT_JAW));
-  }
   [[implB64,MAT_IMPL],[abutB64,MAT_ABUT]].forEach(([b64,mat])=>{
     if(!b64) return;
     const geo=loadSTLGeo(b64ToArrayBuffer(b64));
@@ -650,7 +644,7 @@ function renderResult(d){
   }
 
   document.getElementById('resultCard').style.display='block';
-  showOutput(d.jaw_stl, d.implant_stl, d.abutment_stl);
+  showOutput(d.implant_stl, d.abutment_stl);
 }
 
 function showError(msg){
