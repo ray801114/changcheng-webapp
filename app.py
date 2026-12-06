@@ -57,7 +57,7 @@ def simplify_mesh(mesh, target_faces=8000):
         unique = np.unique(new_faces)
         vm = {int(v): i for i, v in enumerate(unique)}
         new_verts = mesh.vertices[unique]
-        new_faces_r = np.array([[vm[int(v)] for v in f] for f in new_faces])
+        new_faces_r = np.array([[vm[int(v)] for f in new_faces])
         return trimesh.Trimesh(vertices=new_verts, faces=new_faces_r)
 
 
@@ -235,6 +235,18 @@ def analyze():
         jaw_meshes  = [g['mesh'] for g in jaw_comps]
         impl_meshes = [g['mesh'] for g in ordered]
 
+        # 組合並精簡顎骨 STL（不含 INDEX，前端用來替換原始 inputMesh）
+        jaw_b64 = None
+        if jaw_meshes:
+            try:
+                combined_jaw = trimesh.util.concatenate(jaw_meshes)
+                final_jaw = simplify_mesh(combined_jaw, target_faces=15000)
+                buf_j = io.BytesIO()
+                final_jaw.export(buf_j, file_type='stl')
+                jaw_b64 = base64.b64encode(buf_j.getvalue()).decode()
+            except Exception:
+                pass   # 顎骨 STL 生成失敗就略過，前端會隱藏 inputMesh
+
         details = [
             {
                 'implant_no': i + 1,
@@ -251,7 +263,7 @@ def analyze():
             'max_pairwise': round(max_pw, 2),
             'triggered':   method == 'enumeration',
             'details':     details,
-            # 前端用原始上傳 mesh 顯示顎骨（已在瀏覽器端），不需傳輸 jaw_stl
+            'jaw_stl':     jaw_b64,          # 顎骨（已排除 INDEX）
             'implant_stl': meshes_to_b64(impl_meshes),
             'abutment_stl':meshes_to_b64(abut_meshes),
         })
