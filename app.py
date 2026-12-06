@@ -57,7 +57,7 @@ def simplify_mesh(mesh, target_faces=8000):
         unique = np.unique(new_faces)
         vm = {int(v): i for i, v in enumerate(unique)}
         new_verts = mesh.vertices[unique]
-        new_faces_r = np.array([[vm[int(v)] for f in new_faces])
+        new_faces_r = np.array([[vm[int(v)] for v in f] for f in new_faces])
         return trimesh.Trimesh(vertices=new_verts, faces=new_faces_r)
 
 
@@ -167,7 +167,7 @@ def analyze():
         if not implants:
             return jsonify({'error': '找不到植體（h=15–32 mm, d=3–5.5 mm）'}), 400
 
-        # 依牙弓方向（XY 最近鄰）排序
+        # T��牙弓方向（XY 最近鄰）排序
         cs = [g['center'] for g in implants]
         start = min(range(len(cs)), key=lambda i: cs[i][0])
         order = [start]
@@ -251,8 +251,7 @@ def analyze():
             'max_pairwise': round(max_pw, 2),
             'triggered':   method == 'enumeration',
             'details':     details,
-            # 分色用（三份，顎骨壓縮至 3000 面減少傳輸量）
-            'jaw_stl':     meshes_to_b64(jaw_meshes, simplify_faces=3000),
+            # 前端用原始上傳 mesh 顯示顎骨（已在瀏覽器端），不需傳輸 jaw_stl
             'implant_stl': meshes_to_b64(impl_meshes),
             'abutment_stl':meshes_to_b64(abut_meshes),
         })
