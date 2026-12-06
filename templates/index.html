@@ -515,10 +515,12 @@ function showInput(ab){
   document.getElementById('legend').style.display='none';
 }
 
-function showOutput(jawB64, implB64, abutB64){
-  if(inputMesh){ scene.remove(inputMesh); }
+function showOutput(implB64, abutB64){
+  // 保留原始顎骨 mesh（上傳時已載入），只疊加植體+支台齒
+  if(inputMesh){ inputMesh.material = MAT_JAW; }
+  if(outputGroup){ scene.remove(outputGroup); outputGroup=null; }
   outputGroup = new THREE.Group();
-  [[jawB64,MAT_JAW],[implB64,MAT_IMPL],[abutB64,MAT_ABUT]].forEach(([b64,mat])=>{
+  [[implB64,MAT_IMPL],[abutB64,MAT_ABUT]].forEach(([b64,mat])=>{
     if(!b64) return;
     const geo=loadSTLGeo(b64ToArrayBuffer(b64));
     geo.computeVertexNormals();
@@ -625,7 +627,7 @@ function renderResult(d){
   }
 
   document.getElementById('resultCard').style.display='block';
-  showOutput(d.jaw_stl, d.implant_stl, d.abutment_stl);
+  showOutput(d.implant_stl, d.abutment_stl);
 }
 
 function showError(msg){
