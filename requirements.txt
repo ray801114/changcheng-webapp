@@ -4,3 +4,5 @@ trimesh>=4.0
 scipy>=1.11
 numpy>=1.26
 fast-simplification>=0.1.6
+
+networkx>=3.0
