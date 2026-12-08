@@ -127,6 +127,7 @@ table.impl-tbl tr:last-child td{border:none}
           </thead>
           <tbody id="implTbody"></tbody>
         </table>
+        <div id="oorBanner" style="display:none;background:#c0392b;color:#fff;font-weight:bold;padding:10px 14px;margin:4px 14px 0;border-radius:6px;font-size:13px;line-height:1.4;"></div>
         <div style="padding:8px 14px 12px">
           <a class="btn-dl" id="btnDl" href="#">⬇ 下載支台齒 STL</a>
         </div>
@@ -619,6 +620,14 @@ function renderResult(d){
     badge.textContent='窮舉法'; badge.className='badge badge-orange';
   } else {
     badge.textContent='Greedy'; badge.className='badge badge-green';
+  }
+
+  const oorBanner=document.getElementById('oorBanner');
+  if(d.out_of_range){
+    oorBanner.style.display='block';
+    oorBanner.textContent='⚠ 超出範圍：最終支台齒最大夾角 '+d.max_pairwise+'°（> 10°），此配置可能影響假牙被動貼合，請重新評估植體規劃';
+  } else {
+    oorBanner.style.display='none';
   }
 
   const tbody=document.getElementById('implTbody');
