@@ -219,6 +219,7 @@ def analyze():
         result = select_abutment_angles(impl_axes, ix, raw_angles)
         angles      = result['angles']
         max_pw      = float(result['max_pairwise'])
+        out_of_range = max_pw > ga.THRESHOLD_OUT_OF_RANGE
         method      = result['method']
         abut_axes   = result['abut_axes']
 
@@ -250,6 +251,7 @@ def analyze():
             'n_implants':  len(ordered),
             'max_pairwise': round(max_pw, 2),
             'triggered':   method == 'enumeration',
+            'out_of_range': out_of_range,
             'details':     details,
             # 前端用原始上傳 mesh 顯示顎骨（已在瀏覽器端），不需傳輸 jaw_stl
             'implant_stl': meshes_to_b64(impl_meshes),
