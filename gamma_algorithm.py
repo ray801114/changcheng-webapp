@@ -22,6 +22,7 @@ MAX_RESIDUAL        = 7.5    # |raw - θ| 上限（度）
 OPTIM_TRIALS_GREEDY = 30     # greedy 旋轉優化的隨機起始數
 OPTIM_TRIALS_ENUM   = 10     # 窮舉每個候選組合的起始數
 TOP_K_COMBOS        = 50     # residual-range 篩選後精算的組合數
+THRESHOLD_OUT_OF_RANGE = 10.0  # 最終支台齒 max pairwise 超過此值顯示超出範圍（度）
 
 # ─── 基礎函數 ─────────────────────────────────────────────────────────────────
 
