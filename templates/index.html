@@ -103,7 +103,7 @@ table.impl-tbl tr:last-child td{border:none}
 
       <div class="spinner" id="spinner">
         <div class="dot"></div><div class="dot"></div><div class="dot"></div>
-        <p id="spinnerMsg" style="margin-top:8px">分析運算中，約需 20–60 秒…</p>
+        <p id="spinnerMsg" style="margin-top:8px">分析運算中，約需 1–3 分鐘…</p>
       </div>
 
       <div class="error-box" id="errorBox"></div>
@@ -127,6 +127,7 @@ table.impl-tbl tr:last-child td{border:none}
           </thead>
           <tbody id="implTbody"></tbody>
         </table>
+        <div id="enumNote" style="display:none;background:#3a2a0a;color:#e2b96f;padding:8px 14px;margin:4px 14px 0;border-radius:6px;font-size:12px;line-height:1.4;"></div>
         <div id="oorBanner" style="display:none;background:#c0392b;color:#fff;font-weight:bold;padding:10px 14px;margin:4px 14px 0;border-radius:6px;font-size:13px;line-height:1.4;"></div>
         <div style="padding:8px 14px 12px">
           <a class="btn-dl" id="btnDl" href="#">⬇ 下載支台齒 STL</a>
@@ -598,7 +599,7 @@ btnAnalyze.addEventListener('click', async ()=>{
       uploadFile = new File([compressedBuf], selectedFile.name, {type:'model/stl'});
       spinnerMsg.textContent = `壓縮完成（${compMB} MB），伺服器分析中…`;
     } else {
-      spinnerMsg.textContent = '分析運算中，約需 20–60 秒…';
+      spinnerMsg.textContent = '分析運算中，約需 1–3 分鐘…';
     }
 
     const jawType = document.querySelector('input[name="jawType"]:checked')?.value || 'auto';
@@ -616,8 +617,14 @@ function renderResult(d){
   document.getElementById('statMax').textContent = d.max_pairwise + '°';
 
   const badge=document.getElementById('methodBadge');
+  const enumNote=document.getElementById('enumNote');
+  enumNote.style.display='none';
   if(d.triggered){
     badge.textContent='窮舉法'; badge.className='badge badge-orange';
+  } else if(d.enum_tried){
+    badge.textContent='窮舉後維持 Greedy'; badge.className='badge badge-orange';
+    enumNote.style.display='block';
+    enumNote.textContent='最大角度差 > 3.75°，已嘗試保零窮舉，但未找到更佳組合，故沿用 Greedy 結果';
   } else {
     badge.textContent='Greedy'; badge.className='badge badge-green';
   }
