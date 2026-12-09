@@ -251,6 +251,7 @@ def analyze():
             'n_implants':  len(ordered),
             'max_pairwise': round(max_pw, 2),
             'triggered':   method == 'enumeration',
+            'enum_tried':  bool(result.get('enum_tried', False)),
             'out_of_range': out_of_range,
             'details':     details,
             # 前端用原始上傳 mesh 顯示顎骨（已在瀏覽器端），不需傳輸 jaw_stl
