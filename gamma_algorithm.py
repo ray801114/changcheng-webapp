@@ -6,7 +6,7 @@
 流程：
   1. Greedy 分類（每根植體取最近一日長城角度）
   2. 旋轉優化（所有支台齒 360° 旋轉，最小化 max pairwise）
-  3. 若 max pairwise > 3.25°，啟動窮舉：
+  3. 若 max pairwise > 3.75°，啟動窮舉：
      - 有 0° 植體時：鎖定 raw 角度最小的那根（最接近 index）, 其餘每根 ±一格候選
      - 用 residual-range 篩選前 50 組合後精算，取最優解
 """
@@ -17,7 +17,7 @@ from scipy.optimize import minimize
 
 # ─── 常數 ────────────────────────────────────────────────────────────────────
 CHANGCHENG_ANGLES   = [0, 7.5, 15, 22.5, 30, 37.5]
-THRESHOLD_ENUM      = 3.25   # max pairwise 超過此值才啟動窮舉（度）
+THRESHOLD_ENUM      = 3.75   # max pairwise 超過此值才啟動窮舉（度）
 MAX_RESIDUAL        = 7.5    # |raw - θ| 上限（度）
 OPTIM_TRIALS_GREEDY = 30     # greedy 旋轉優化的隨機起始數
 OPTIM_TRIALS_ENUM   = 10     # 窮舉每個候選組合的起始數
@@ -93,7 +93,8 @@ def select_abutment_angles(impl_axes, idx_ax, raw_angles):
                                                    n_trials=OPTIM_TRIALS_GREEDY)
     if max_ang <= THRESHOLD_ENUM:
         return {'angles': greedy, 'max_pairwise': max_ang,
-                'method': 'greedy', 'phis': phis, 'abut_axes': abut_axes}
+                'method': 'greedy', 'phis': phis, 'abut_axes': abut_axes,
+                'enum_tried': False}
 
     # Step 2：保零窮舉法
     # 找出 greedy=0° 的植體
@@ -139,4 +140,5 @@ def select_abutment_angles(impl_axes, idx_ax, raw_angles):
             best = {'angles': combo, 'max_pairwise': val,
                     'method': 'enumeration', 'phis': p, 'abut_axes': axes}
 
+    best['enum_tried'] = True   # 已嘗試窮舉（method 仍為 greedy 表示窮舉未找到更佳解）
     return best
