@@ -131,6 +131,7 @@ table.impl-tbl tr:last-child td{border:none}
         <div id="oorBanner" style="display:none;background:#c0392b;color:#fff;font-weight:bold;padding:10px 14px;margin:4px 14px 0;border-radius:6px;font-size:13px;line-height:1.4;"></div>
         <div style="padding:8px 14px 12px">
           <a class="btn-dl" id="btnDl" href="#">⬇ 下載支台齒 STL</a>
+          <a class="btn-dl" id="btnPdf" href="#">📄 產出報告（PDF）</a>
         </div>
       </div>
 
@@ -154,6 +155,8 @@ table.impl-tbl tr:last-child td{border:none}
 
 <!-- Three.js -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 // ══════════════════════════════════════════════════════
 // 客戶端智慧 STL 壓縮（僅壓縮顎骨，保留植體原始精度）
@@ -662,6 +665,102 @@ function renderResult(d){
   document.getElementById('resultCard').style.display='block';
   showOutput(d.implant_stl, d.abutment_stl);
 }
+
+// ══════════════════════════════════════════════════════
+// 產出報告 PDF：左＝分析數據截圖；右＝正面 / 左側 / 右側 3D 截圖
+// ══════════════════════════════════════════════════════
+async function makeReport(){
+  const btn=document.getElementById('btnPdf');
+  const oldText=btn.textContent;
+  btn.textContent='報告產生中…'; btn.style.pointerEvents='none';
+  const saved={theta:spherical.theta,phi:spherical.phi,r:spherical.r,tx:target.x,ty:target.y,tz:target.z};
+  try{
+    const name=(selectedFile?selectedFile.name:'報告').replace(/\.stl$/i,'');
+    const ts=new Date().toLocaleString('zh-TW',{hour12:false});
+
+    // 1) 左側：數據面板截圖
+    const wrap=document.createElement('div');
+    wrap.style.cssText='position:fixed;left:-10000px;top:0;width:380px;background:#16213e;padding:16px;color:#e0e0e0;font-family:"Segoe UI","Microsoft JhengHei",system-ui,sans-serif';
+    const head=document.createElement('div');
+    head.innerHTML='<div style="font-size:18px;font-weight:700;color:#e2b96f;margin-bottom:8px">一日長城 — 植體角度分析報告</div>'
+      +'<div style="font-size:15px;color:#c8d8f0;margin-bottom:3px">患者：<b class="pn"></b></div>'
+      +'<div style="font-size:12px;color:#8899bb;margin-bottom:12px">分析時間：'+ts+'</div>';
+    head.querySelector('.pn').textContent=name;
+    wrap.appendChild(head);
+    const clone=document.getElementById('resultCard').cloneNode(true);
+    clone.querySelectorAll('[id]').forEach(function(e){e.removeAttribute('id');});
+    clone.removeAttribute('id');
+    clone.querySelectorAll('.btn-dl').forEach(function(b){b.parentElement.remove();});
+    clone.style.display='block'; clone.style.marginTop='0';
+    wrap.appendChild(clone);
+    document.body.appendChild(wrap);
+    let panelCanvas;
+    try{ panelCanvas=await html2canvas(wrap,{backgroundColor:'#16213e',scale:2}); }
+    finally{ document.body.removeChild(wrap); }
+
+    // 2) 右側：三個視角（render 後立即複製畫布）
+    const W=canvas.width, H=canvas.height;
+    const snap=function(theta,phi){
+      spherical.theta=theta; spherical.phi=phi; updateCamera();
+      renderer.render(scene,camera);
+      const c=document.createElement('canvas'); c.width=W; c.height=H;
+      c.getContext('2d').drawImage(canvas,0,0);
+      return c;
+    };
+    const vFront=snap(0,Math.PI/2);
+    const vLeft =snap(-Math.PI/2,Math.PI/2);
+    const vRight=snap(Math.PI/2,Math.PI/2);
+
+    // 3) 合成 A4 橫式一頁（2339×1654 ≈ 200 dpi）
+    const out=document.createElement('canvas'); out.width=2339; out.height=1654;
+    const ctx=out.getContext('2d');
+    ctx.fillStyle='#0a0a18'; ctx.fillRect(0,0,out.width,out.height);
+    const FONT='"Microsoft JhengHei","Segoe UI",sans-serif';
+    function box(img,x,y,w,h){
+      ctx.fillStyle='#0a0a18'; ctx.fillRect(x,y,w,h);
+      const s=Math.min(w/img.width,h/img.height), dw=img.width*s, dh=img.height*s;
+      ctx.drawImage(img,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
+      ctx.strokeStyle='#2a4a7f'; ctx.lineWidth=2; ctx.strokeRect(x,y,w,h);
+    }
+    function label(t,x,y){
+      ctx.font='bold 34px '+FONT;
+      const w=ctx.measureText(t).width+28;
+      ctx.fillStyle='rgba(10,10,30,.75)'; ctx.fillRect(x+14,y+14,w,52);
+      ctx.fillStyle='#e2b96f'; ctx.fillText(t,x+28,y+51);
+    }
+    // 左：數據
+    const LX=30, LY=30, LW=780, LH=1594;
+    ctx.fillStyle='#16213e'; ctx.fillRect(LX,LY,LW,LH);
+    const ps=Math.min(LW/panelCanvas.width, LH/panelCanvas.height);
+    ctx.drawImage(panelCanvas,LX,LY,panelCanvas.width*ps,panelCanvas.height*ps);
+    // 右：三視圖
+    const RX=830, RW=1479;
+    box(vFront,RX,30,RW,780);       label('正面',RX,30);
+    box(vLeft,RX,830,735,794);      label('左側',RX,830);
+    box(vRight,RX+744,830,735,794); label('右側',RX+744,830);
+    // 圖例（正面圖左下）
+    const lg=[['#D4A88A','顎骨'],['#9AB4CC','植體'],['#FFD700','支台齒（調整後）']];
+    ctx.font='26px '+FONT;
+    ctx.fillStyle='rgba(10,10,30,.8)'; ctx.fillRect(RX+14,30+780-170,360,150);
+    lg.forEach(function(it,i){
+      ctx.fillStyle=it[0]; ctx.fillRect(RX+30,30+780-150+i*44,22,22);
+      ctx.fillStyle='#c8d8f0'; ctx.fillText(it[1],RX+64,30+780-132+i*44);
+    });
+
+    // 4) 輸出 PDF
+    const jsPDF=window.jspdf.jsPDF;
+    const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+    pdf.addImage(out.toDataURL('image/jpeg',0.92),'JPEG',0,0,297,210);
+    pdf.save('報告_'+name+'.pdf');
+  } catch(e){
+    showError('產出報告失敗：'+e.message);
+  } finally{
+    spherical.theta=saved.theta; spherical.phi=saved.phi; spherical.r=saved.r;
+    target.set(saved.tx,saved.ty,saved.tz); updateCamera(); renderer.render(scene,camera);
+    btn.textContent=oldText; btn.style.pointerEvents='';
+  }
+}
+document.getElementById('btnPdf').addEventListener('click',function(e){ e.preventDefault(); makeReport(); });
 
 function showError(msg){
   const b=document.getElementById('errorBox');
